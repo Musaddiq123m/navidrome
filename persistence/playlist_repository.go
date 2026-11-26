@@ -364,8 +364,8 @@ func (r *playlistRepository) refreshCounters(pls *model.Playlist) error {
 	return nil
 }
 
-// enqueueCoverRebuild re-resolves the generated 2x2 grid. Call it only when the track set changes:
-// the grid samples albums at random, so rebuilding after a mere rename would change the cover.
+// enqueueCoverRebuild re-resolves the generated 2x2 grid (first 4 different song covers, in playlist order).
+// Call it when the tracks or their order change; a rename leaves the cover as it is.
 func (r *playlistRepository) enqueueCoverRebuild(id string) {
 	item := model.ArtworkQueueItem{ItemKind: model.KindPlaylistArtwork.Prefix(), ItemID: id,
 		ImageType: model.ImageTypePrimary, Priority: model.ArtworkPriorityScan}

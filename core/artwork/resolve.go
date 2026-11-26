@@ -1,7 +1,9 @@
 package artwork
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"image"
@@ -323,8 +325,12 @@ func (r *resolver) resolveArtist(ctx context.Context, artistID string) (resoluti
 	return chain.exhausted(), nil
 }
 
-// PlaylistGridSamples is how many albums resolvePlaylist samples to build the generated grid.
+// PlaylistGridSamples is how many tiles the generated grid has.
 const PlaylistGridSamples = 4
+
+// playlistGridScan is how many tracks, from the top of the playlist, are tried for grid tiles.
+// Songs without a cover, or with the same cover as an earlier tile, are skipped.
+const playlistGridScan = 50
 
 // resolvePlaylist tries the uploaded image, the sidecar and ExternalImageURL, then a generated grid.
 func (r *resolver) resolvePlaylist(ctx context.Context, playlistID string) (resolution, error) {
@@ -374,16 +380,18 @@ func (r *resolver) resolvePlaylist(ctx context.Context, playlistID string) (reso
 		}
 	}
 
-	albumIDs, err := r.ds.Playlist(ctx).Tracks(pl.ID, false).
-		GetAlbumIDs(model.QueryOptions{Max: PlaylistGridSamples, Sort: "random()"})
+	// The grid uses the first different song covers, in playlist order.
+	mfIDs, err := r.ds.Playlist(ctx).Tracks(pl.ID, false).
+		GetMediaFileIDs(model.QueryOptions{Max: playlistGridScan, Sort: "id"})
 	if err != nil {
 		return resolution{}, err
 	}
 
 	var tiles []image.Image
-	var tileErr error // first internal (non-external) tile failure, e.g. album deleted mid-flight
-	for _, albumID := range albumIDs {
-		res, err := r.resolveAlbum(ctx, albumID)
+	seen := map[[sha256.Size]byte]bool{}
+	var tileErr error // first internal (non-external) tile failure, e.g. song deleted mid-flight
+	for _, mfID := range mfIDs {
+		res, err := r.resolveMediaFile(ctx, mfID)
 		if err != nil {
 			if tileErr == nil {
 				tileErr = err
@@ -396,8 +404,14 @@ func (r *resolver) resolvePlaylist(ctx context.Context, playlistID string) (reso
 		if res.reader == nil {
 			continue
 		}
-		tile, decErr := decodeTile(res.reader)
+		data, readErr := readCapped(res.reader)
 		res.reader.Close()
+		sum := sha256.Sum256(data)
+		if readErr != nil || seen[sum] {
+			continue
+		}
+		seen[sum] = true
+		tile, decErr := decodeTile(io.NopCloser(bytes.NewReader(data)))
 		if decErr == nil {
 			tiles = append(tiles, tile)
 		}
@@ -408,7 +422,7 @@ func (r *resolver) resolvePlaylist(ctx context.Context, playlistID string) (reso
 	if len(tiles) == 0 {
 		// A tile-level failure must never resolve as a clean absent.
 		if tileErr != nil {
-			return resolution{}, fmt.Errorf("resolvePlaylist: sampled album art failed: %w", tileErr)
+			return resolution{}, fmt.Errorf("resolvePlaylist: song cover art failed: %w", tileErr)
 		}
 		return resolution{extErr: extErr}, nil
 	}

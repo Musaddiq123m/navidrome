@@ -391,13 +391,24 @@ var _ = Describe("resolveItem", func() {
 				{ID: "t3", Name: "T3", FolderIDs: []string{"f1"}},
 				{ID: "t4", Name: "T4", FolderIDs: []string{"f1"}},
 			})
+			// The grid uses song covers; t1..t4 each have a different embedded cover.
+			conf.Server.EnableMediaFileCoverArt = true
+			ds.MockedMediaFile = tests.CreateMockMediaFileRepo()
+			ds.MockedMediaFile.(*tests.MockMediaFileRepo).SetData(model.MediaFiles{
+				{ID: "t1", Path: "tests/fixtures/test.mp3", HasCoverArt: true},
+				{ID: "t2", Path: "tests/fixtures/test.m4a", HasCoverArt: true},
+				{ID: "t3", Path: "tests/fixtures/test.flac", HasCoverArt: true},
+				{ID: "t4", Path: "tests/fixtures/test.ogg", HasCoverArt: true},
+				{ID: "sameAsT1", Path: "tests/fixtures/test.mp3", HasCoverArt: true},
+				{ID: "empty1", Path: "tests/fixtures/test.mp3", HasCoverArt: false},
+			})
 		})
 
-		DescribeTable("yields a generated grid from up to 4 album tiles",
+		DescribeTable("yields a generated grid from the first 4 different song covers",
 			func(albumIDs []string, expectedSize int) {
 				plRepo := tests.CreateMockPlaylistRepo()
 				plRepo.SetData(model.Playlists{{ID: "pl1", Name: "Playlist"}})
-				plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: albumIDs}
+				plRepo.TracksRepo = playlistTracks(albumIDs)
 				ds.MockedPlaylist = plRepo
 
 				res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pl1"})
@@ -413,21 +424,33 @@ var _ = Describe("resolveItem", func() {
 				Expect(img.Bounds().Dy()).To(Equal(expectedSize))
 			},
 			// tileSize-1: the 4-tile canvas is built as [0, tileSize-1].
-			Entry("1 album -> single tile", []string{"t1"}, tileSize/2),
-			Entry("2 albums -> duplicated to 4 tiles", []string{"t1", "t2"}, tileSize-1),
-			Entry("3 albums -> duplicated to 4 tiles", []string{"t1", "t2", "t3"}, tileSize-1),
-			Entry("4 albums -> full grid", []string{"t1", "t2", "t3", "t4"}, tileSize-1),
+			Entry("1 song -> single tile", []string{"t1"}, tileSize/2),
+			Entry("2 songs -> duplicated to 4 tiles", []string{"t1", "t2"}, tileSize-1),
+			Entry("3 songs -> duplicated to 4 tiles", []string{"t1", "t2", "t3"}, tileSize-1),
+			Entry("4 songs -> full grid", []string{"t1", "t2", "t3", "t4"}, tileSize-1),
+			Entry("same cover and no cover are skipped", []string{"t1", "sameAsT1", "empty1"}, tileSize/2),
 		)
 
-		// The grid samples album art through the full album chain, so a playlist reaches the
-		// network even with the m3u fetch off.
-		It("calls the album image agents for its grid tiles when m3u art is disabled", func() {
+		It("uses the songs in playlist order", func() {
+			plRepo := tests.CreateMockPlaylistRepo()
+			plRepo.SetData(model.Playlists{{ID: "plorder", Name: "Playlist"}})
+			tr := playlistTracks([]string{"t1", "t2", "t3", "t4", "t1"})
+			plRepo.TracksRepo = tr
+			ds.MockedPlaylist = plRepo
+
+			_, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "plorder"})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(tr.Options.Sort).To(Equal("id"), "playlist position, not random")
+		})
+
+		// The grid uses the songs' embedded covers only, so it never reaches the network.
+		It("does not call the image agents for its grid tiles", func() {
 			conf.Server.EnableM3UExternalAlbumArt = false
 			conf.Server.CoverArtPriority = "external"
 			folderRepo.result = nil
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "plgrid", Name: "Playlist"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1", "t2"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1", "t2"})
 			ds.MockedPlaylist = plRepo
 			imageAgents(&fakeImageAgent{name: "failAgent", err: errors.New("boom")})
 			var gatedNames []string
@@ -438,7 +461,7 @@ var _ = Describe("resolveItem", func() {
 
 			_, err := newResolver(ds, ag, ffm, gate).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "plgrid"})
 			Expect(err).ToNot(HaveOccurred())
-			Expect(gatedNames).To(Equal([]string{"failAgent", "failAgent"}), "one lookup per sampled album")
+			Expect(gatedNames).To(BeEmpty())
 		})
 
 		It("resolves the uploaded image before the generated grid", func() {
@@ -450,7 +473,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "plu", Name: "Playlist", UploadedImage: "plu_test.jpg"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1", "t2"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1", "t2"})
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "plu"})
@@ -468,7 +491,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pls", Name: "Playlist", Path: filepath.Join(plDir, "list.m3u")}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1", "t2"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1", "t2"})
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pls"})
@@ -486,7 +509,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pll", Name: "Playlist", ExternalImageURL: imgPath}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1"})
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pll"})
@@ -506,7 +529,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "plni", Name: "Playlist", ExternalImageURL: secretPath}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks(nil)
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "plni"})
@@ -521,7 +544,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "ple", Name: "Playlist", ExternalImageURL: "http://example.com/cover.jpg"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks(nil)
 			ds.MockedPlaylist = plRepo
 
 			var gatedNames []string
@@ -543,7 +566,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "plm3u", Name: "Playlist", ExternalImageURL: "http://example.com/cover.jpg"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1"})
 			ds.MockedPlaylist = plRepo
 
 			gate := func(string, func() (io.ReadCloser, string, error)) (io.ReadCloser, string, error) {
@@ -573,7 +596,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "plm", Name: "Playlist", ExternalImageURL: "/nonexistent/path/cover.jpg"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks(nil)
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "plm"})
@@ -591,7 +614,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pl404", Name: "Playlist", ExternalImageURL: srv.URL}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1"})
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pl404"})
@@ -626,7 +649,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pllocal", Name: "Playlist", ExternalImageURL: srv.URL}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks([]string{"t1"})
 			ds.MockedPlaylist = plRepo
 			item := model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pllocal"}
 
@@ -653,7 +676,7 @@ var _ = Describe("resolveItem", func() {
 
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pl500", Name: "Playlist", ExternalImageURL: srv.URL}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
+			plRepo.TracksRepo = playlistTracks(nil)
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pl500"})
@@ -662,13 +685,10 @@ var _ = Describe("resolveItem", func() {
 			Expect(res.extErr).To(HaveOccurred())
 		})
 
-		It("yields an empty resolution when no album has art", func() {
-			ds.MockedAlbum.(*tests.MockAlbumRepo).SetData(model.Albums{
-				{ID: "empty1", Name: "Empty"},
-			})
+		It("yields an empty resolution when no song has a cover", func() {
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pl2", Name: "Playlist"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"empty1"}}
+			plRepo.TracksRepo = playlistTracks([]string{"empty1"})
 			ds.MockedPlaylist = plRepo
 			folderRepo.result = nil
 
@@ -678,29 +698,11 @@ var _ = Describe("resolveItem", func() {
 			Expect(res.source).To(BeEmpty())
 		})
 
-		It("skips a grid tile whose declared dimensions are a decompression bomb", func() {
-			libRoot := GinkgoT().TempDir()
-			Expect(os.MkdirAll(filepath.Join(libRoot, "bomb"), 0755)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(libRoot, "bomb", "cover.jpg"), pngHeaderWithDims(50000, 50000), 0600)).To(Succeed())
-			libRepo.SetData(model.Libraries{{ID: 0, Path: testFileLibPath(libRoot)}})
-			folderRepo.result = []model.Folder{{Path: "bomb", ImageFiles: []string{"cover.jpg"}}}
-
-			plRepo := tests.CreateMockPlaylistRepo()
-			plRepo.SetData(model.Playlists{{ID: "plbomb", Name: "Playlist"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"t1"}}
-			ds.MockedPlaylist = plRepo
-
-			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "plbomb"})
-			Expect(err).ToNot(HaveOccurred())
-			Expect(res.reader).To(BeNil())
-			Expect(res.source).To(BeEmpty())
-		})
-
-		It("does not resolve as absent when every sampled album fails to resolve", func() {
-			// The album ids are absent from MockAlbumRepo, so every tile fails non-externally.
+		It("does not resolve as absent when every song fails to resolve", func() {
+			// The song ids are absent from MockMediaFileRepo, so every tile fails non-externally.
 			plRepo := tests.CreateMockPlaylistRepo()
 			plRepo.SetData(model.Playlists{{ID: "pl3", Name: "Playlist"}})
-			plRepo.TracksRepo = &tests.MockPlaylistTrackRepo{AlbumIDs: []string{"missing1", "missing2"}}
+			plRepo.TracksRepo = playlistTracks([]string{"missing1", "missing2"})
 			ds.MockedPlaylist = plRepo
 
 			res, err := newResolver(ds, ag, ffm, nil).resolve(ctx, model.ArtworkQueueItem{ItemKind: "pl", ItemID: "pl3"})
@@ -832,3 +834,12 @@ var _ = Describe("ExternalLookupsPerItem", func() {
 		Expect(ExternalLookupsPerItem(model.KindRadioArtwork, count)).To(BeZero())
 	})
 })
+
+// playlistTracks stubs a playlist's tracks, in order, with the given song ids.
+func playlistTracks(ids []string) *tests.MockPlaylistTrackRepo {
+	var tracks model.PlaylistTracks
+	for _, id := range ids {
+		tracks = append(tracks, model.PlaylistTrack{MediaFileID: id})
+	}
+	return &tests.MockPlaylistTrackRepo{Data: tracks}
+}

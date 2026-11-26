@@ -326,7 +326,12 @@ func (r *playlistTrackRepository) Reorder(pos int, newPos int) error {
 	// Step 4: Place the source track at its new position
 	_, err = r.executeSQL(Expr(
 		`UPDATE playlist_tracks SET id = ? WHERE playlist_id = ? AND id = -999999`, newPos, pid))
-	return err
+	if err != nil {
+		return err
+	}
+	// The generated cover uses the first songs' covers in playlist order, so a move can change it.
+	r.playlistRepo.enqueueCoverRebuild(pid)
+	return nil
 }
 
 var _ model.PlaylistTrackRepository = (*playlistTrackRepository)(nil)
