@@ -312,11 +312,7 @@ const Player = () => {
           })
         }
         if (showNotifications) {
-          sendNotification(
-            song.title,
-            `${song.artist} - ${song.album}`,
-            info.cover,
-          )
+          sendNotification(song.title, song.artist, info.cover)
         }
       }
     },
@@ -366,8 +362,8 @@ const Player = () => {
   )
 
   const onCoverClick = useCallback((mode, audioLists, audioInfo) => {
-    if (mode === 'full' && audioInfo?.song?.albumId) {
-      window.location.href = `#/album/${audioInfo.song.albumId}/show`
+    if (mode === 'full' && audioInfo?.song?.artistId) {
+      window.location.href = `#/artist/${audioInfo.song.artistId}/show`
     }
   }, [])
 

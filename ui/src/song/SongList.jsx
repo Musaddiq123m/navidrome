@@ -10,7 +10,9 @@ import {
   useTranslate,
   NullableBooleanInput,
   usePermissions,
+  useVersion,
 } from 'react-admin'
+import { Redirect, useLocation } from 'react-router-dom'
 import { useMediaQuery } from '@material-ui/core'
 import FavoriteIcon from '@material-ui/icons/Favorite'
 import {
@@ -28,13 +30,18 @@ import {
   PathField,
   defaultRowsPerPageOptions,
   getStoredPerPage,
+  Title,
 } from '../common'
 import { useDispatch } from 'react-redux'
 import { makeStyles } from '@material-ui/core/styles'
 import FavoriteBorderIcon from '@material-ui/icons/FavoriteBorder'
 import { setTrack } from '../actions'
 import { SongListActions } from './SongListActions'
-import { AlbumLinkField } from './AlbumLinkField'
+import songLists from './songLists'
+import {
+  getStoredDefaultView,
+  isResourceDefaultView,
+} from '../personal/defaultViews'
 import { SongBulkActions, QualityInfo, useSelectedFields } from '../common'
 import config from '../config'
 import ExpandInfoDialog from '../dialogs/ExpandInfoDialog'
@@ -130,8 +137,26 @@ const SongFilter = (props) => {
   )
 }
 
+const SongListTitle = ({ songListType }) => {
+  const translate = useTranslate()
+  let title = translate('resources.song.name', { smart_count: 2 })
+  if (songListType) {
+    title = `${title} - ${translate(`resources.album.lists.${songListType}`)}`
+  }
+  return <Title subTitle={title} args={{ smart_count: 2 }} />
+}
+
+const randomStartingSeed = Math.random().toString()
+
 const SongList = (props) => {
   const classes = useStyles()
+  const location = useLocation()
+  const version = useVersion()
+  // Same seed across pages, so the Random list doesn't reshuffle when paging; a refresh rerolls it.
+  const seed = `${randomStartingSeed}-${version}`
+  const songListType = location.pathname
+    .replace(/^\/song/, '')
+    .replace(/^\//, '')
   const dispatch = useDispatch()
   const isXsmall = useMediaQuery((theme) => theme.breakpoints.down('xs'))
   const isDesktop = useMediaQuery((theme) => theme.breakpoints.up('md'))
@@ -143,13 +168,9 @@ const SongList = (props) => {
 
   const toggleableFields = useMemo(() => {
     return {
-      album: isDesktop && <AlbumLinkField source="album" sortByOrder={'ASC'} />,
       artist: <ArtistLinkField source="artist" />,
       composer: <ArtistLinkField source="composer" sortable={false} />,
       albumArtist: <ArtistLinkField source="albumArtist" />,
-      trackNumber: isDesktop && (
-        <NumberField source="trackNumber" sortable={false} />
-      ),
       playCount: isDesktop && (
         <NumberField source="playCount" sortByOrder={'DESC'} />
       ),
@@ -195,6 +216,7 @@ const SongList = (props) => {
     resource: 'song',
     columns: toggleableFields,
     defaultOff: [
+      'year',
       'composer',
       'channels',
       'bpm',
@@ -208,10 +230,25 @@ const SongList = (props) => {
     ],
   })
 
+  // Coming from the sidebar (no sort/filter in the address yet): open the list with its own params.
+  if (!location.search) {
+    // The home page ("/") opens the chosen default view; a bare /song opens All.
+    const type =
+      songListType ||
+      (location.pathname === '/' ? getStoredDefaultView() : 'all')
+    if (isResourceDefaultView(type)) {
+      return <Redirect to={`/${type}`} />
+    }
+    const listType = songLists[type] ? type : 'all'
+    return <Redirect to={`/song/${listType}?${songLists[listType].params}`} />
+  }
+
   return (
     <>
       <List
         {...props}
+        title={<SongListTitle songListType={songListType} />}
+        filter={{ seed }}
         sort={{ field: 'title', order: 'ASC' }}
         exporter={false}
         bulkActionButtons={<SongBulkActions />}

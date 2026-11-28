@@ -124,9 +124,11 @@ const Admin = (props) => {
       {...props}
     >
       {(permissions) => [
+        // Songs first: the home page is the first resource's list. Songs are reached through the
+        // "Songs" sidebar section, and albums are no longer in the sidebar (their pages still exist).
+        <Resource name="song" {...song} options={{ subMenu: 'songList' }} />,
         <Resource name="album" {...album} options={{ subMenu: 'albumList' }} />,
         <Resource name="artist" {...artist} />,
-        <Resource name="song" {...song} />,
         <Resource
           name="radio"
           {...(permissions === 'admin' ? radio.admin : radio.all)}

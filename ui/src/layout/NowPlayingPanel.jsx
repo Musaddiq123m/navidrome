@@ -207,10 +207,7 @@ const NowPlayingItem = React.memo(
     return (
       <ListItem className={classes.listItem}>
         <div className={classes.avatarContainer}>
-          <Link
-            to={`/album/${nowPlayingEntry.albumId}/show`}
-            onClick={onLinkClick}
-          >
+          <Link to={getArtistLink(artistId) || '#'} onClick={onLinkClick}>
             <Avatar
               className={classes.avatar}
               src={subsonic.getCoverArtUrl(nowPlayingEntry, 80)}
@@ -245,12 +242,6 @@ const NowPlayingItem = React.memo(
               {artistName}
             </Typography>
           )}
-          <Typography
-            className={classes.trackDetail}
-            title={nowPlayingEntry.album}
-          >
-            {nowPlayingEntry.album}
-          </Typography>
           <div className={classes.progressRow}>
             <span className={classes.progressTime}>
               {formatDuration(positionSec)}

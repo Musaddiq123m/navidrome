@@ -24,7 +24,6 @@ import {
 import { MultiLineTextField } from './MultiLineTextField'
 import { makeStyles } from '@material-ui/core/styles'
 import config from '../config'
-import { AlbumLinkField } from '../song/AlbumLinkField'
 import { Tab, Tabs } from '@material-ui/core'
 
 const useStyles = makeStyles({
@@ -60,9 +59,6 @@ export const SongInfo = (props) => {
   const data = {
     path: <PathField />,
     libraryName: <TextField source="libraryName" />,
-    album: (
-      <AlbumLinkField source="album" sortByOrder={'ASC'} record={record} />
-    ),
     discSubtitle: <TextField source="discSubtitle" />,
     albumArtist: (
       <ArtistLinkField source="albumArtist" record={record} limit={Infinity} />

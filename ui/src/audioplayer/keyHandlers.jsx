@@ -26,7 +26,7 @@ const keyHandlers = (audioInstance, playerState) => {
       if (!e.metaKey && prevSong()) audioInstance && audioInstance.playPrev()
     },
     CURRENT_SONG: () => {
-      window.location.href = `#/album/${playerState.current?.song.albumId}/show`
+      window.location.href = `#/artist/${playerState.current?.song.artistId}/show`
     },
     NEXT_SONG: (e) => {
       if (!e.metaKey && nextSong()) audioInstance && audioInstance.playNext()

@@ -4,10 +4,10 @@ import { Divider, makeStyles } from '@material-ui/core'
 import clsx from 'clsx'
 import { useTranslate, MenuItemLink, getResources } from 'react-admin'
 import ViewListIcon from '@material-ui/icons/ViewList'
-import AlbumIcon from '@material-ui/icons/Album'
+import LibraryMusicIcon from '@material-ui/icons/LibraryMusic'
 import SubMenu from './SubMenu'
 import { humanize, pluralize } from 'inflection'
-import albumLists from '../album/albumLists'
+import songLists from '../song/songLists'
 import PlaylistsSubMenu from './PlaylistsSubMenu'
 import LibrarySelector from '../common/LibrarySelector'
 import config from '../config'
@@ -76,22 +76,23 @@ const Menu = ({ dense = false }) => {
     />
   )
 
-  const renderAlbumMenuItemLink = (type, al) => {
-    const resource = resources.find((r) => r.name === 'album')
+  const renderSongMenuItemLink = (type, al) => {
+    const resource = resources.find((r) => r.name === 'song')
     if (!resource) {
       return null
     }
 
-    const albumListAddress = `/album/${type}`
+    const songListAddress = `/song/${type}`
 
+    // The list names (All, Random, Recently Added...) are shared with the album lists.
     const name = translate(`resources.album.lists.${type || 'default'}`, {
       _: translatedResourceName(resource, translate),
     })
 
     return (
       <MenuItemLink
-        key={albumListAddress}
-        to={albumListAddress}
+        key={songListAddress}
+        to={songListAddress}
         activeClassName={classes.active}
         primaryText={name}
         leftIcon={al.icon || <ViewListIcon />}
@@ -117,12 +118,12 @@ const Menu = ({ dense = false }) => {
         handleToggle={() => handleToggle('menuAlbumList')}
         isOpen={state.menuAlbumList}
         sidebarIsOpen={open}
-        name="menu.albumList"
-        icon={<AlbumIcon />}
+        name="menu.songList"
+        icon={<LibraryMusicIcon />}
         dense={dense}
       >
-        {Object.keys(albumLists).map((type) =>
-          renderAlbumMenuItemLink(type, albumLists[type]),
+        {Object.keys(songLists).map((type) =>
+          renderSongMenuItemLink(type, songLists[type]),
         )}
       </SubMenu>
       {resources.filter(subItems(undefined)).map(renderResourceMenuItemLink)}

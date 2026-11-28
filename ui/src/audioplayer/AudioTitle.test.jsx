@@ -28,6 +28,7 @@ describe('<AudioTitle />', () => {
   const baseSong = {
     id: 'song-1',
     albumId: 'album-1',
+    artistId: 'artist-1',
     playlistId: 'playlist-1',
     title: 'Test Song',
     artist: 'Artist',
@@ -46,13 +47,13 @@ describe('<AudioTitle />', () => {
     expect(link.getAttribute('href')).toBe('/playlist/playlist-1/show')
   })
 
-  it('falls back to album link when no playlistId', () => {
+  it('falls back to the artist link when no playlistId', () => {
     const audioInfo = {
       trackId: 'track-1',
       song: { ...baseSong, playlistId: undefined },
     }
     render(<AudioTitle audioInfo={audioInfo} gainInfo={{}} isMobile={false} />)
     const link = screen.getByRole('link')
-    expect(link.getAttribute('href')).toBe('/album/album-1/show')
+    expect(link.getAttribute('href')).toBe('/artist/artist-1/show')
   })
 })

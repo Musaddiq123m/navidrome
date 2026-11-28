@@ -1,12 +1,13 @@
-import albumLists, { defaultAlbumList } from '../album/albumLists'
+import songLists, { defaultSongList } from '../song/songLists'
 
-export const resourceDefaultViews = ['artist', 'song', 'playlist', 'radio']
+// 'song' itself is not here: the "All" song list is the same page.
+export const resourceDefaultViews = ['artist', 'playlist', 'radio']
 
 export const isResourceDefaultView = (defaultView) =>
   resourceDefaultViews.includes(defaultView)
 
 export const getDefaultViewChoices = (translate) => [
-  ...Object.keys(albumLists).map((type) => ({
+  ...Object.keys(songLists).map((type) => ({
     id: type,
     name: translate(`resources.album.lists.${type}`),
   })),
@@ -17,4 +18,4 @@ export const getDefaultViewChoices = (translate) => [
 ]
 
 export const getStoredDefaultView = () =>
-  localStorage.getItem('defaultView') || defaultAlbumList
+  localStorage.getItem('defaultView') || defaultSongList

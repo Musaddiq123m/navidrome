@@ -28,7 +28,6 @@ import {
   ArtistLinkField,
   RatingField,
 } from '../common'
-import { AlbumLinkField } from '../song/AlbumLinkField'
 import { playTracks } from '../actions'
 import PlaylistSongBulkActions from './PlaylistSongBulkActions'
 import ExpandInfoDialog from '../dialogs/ExpandInfoDialog'
@@ -148,7 +147,6 @@ const PlaylistSongs = ({ playlistId, readOnly, actions, ...props }) => {
     return {
       trackNumber: isDesktop && <TextField source="id" label={'#'} />,
       title: <SongTitleField source="title" showTrackNumbers={false} />,
-      album: isDesktop && <AlbumLinkField source="album" />,
       artist: isDesktop && <ArtistLinkField source="artist" />,
       albumArtist: isDesktop && <ArtistLinkField source="albumArtist" />,
       duration: (
